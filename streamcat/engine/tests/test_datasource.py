@@ -6683,6 +6683,156 @@ class DataSourceTest(TestCaseBase, unittest.IsolatedAsyncioTestCase):
         trash = self.finder.data.load_trash_folder()
         trash.trash_all()
 
+    async def test_run_reachable_and_unreachable_datadst(self):
+        """
+        データソースに辿れないデータデストが存在しても、
+        データソースに辿れる他のデータデストの実行結果が出力されること (issue#33)
+        """
+        # ルートデータストアを取得する
+        root = self.finder.data.load_root()
+
+        # プロジェクトを作成する
+        project = root.create_project_folder('プロジェクト')
+        project.save()
+        project = project.reload()
+
+        def make_data_dest_node(node_id:str, src_point_id:str):
+            return {
+                "id": node_id,
+                "label": "ライブラリ",
+                "type": "flow",
+                "classification": "data_dest",
+                "args": {},
+                "flow": {
+                    "label": "ライブラリ",
+                    "nodes": [
+                        {
+                            "id": "d",
+                            "label": "d",
+                            "type": "frame",
+                            "dataSource": "csv"
+                        },
+                        {
+                            "id": "s",
+                            "type": "store",
+                            "uuid": project.uuid,
+                            "label": "ライブラリ"
+                        },
+                        {
+                            "id": "c1",
+                            "label": "c1",
+                            "type": "command",
+                            "commandId": "saver",
+                            "args": {},
+                            "srcs": {
+                                "i": "d",
+                                "folder": "s"
+                            },
+                            "dsts": {
+                                "o": "d1"
+                            }
+                        },
+                        {
+                            "id": "d1",
+                            "type": "frame",
+                            "label": "d1",
+                            "dataSource": "csv"
+                        }
+                    ],
+                    "ports": [
+                        [
+                            {
+                                "type": "frame",
+                                "label": "i",
+                                "nodeId": "d"
+                            }
+                        ],
+                        []
+                    ],
+                    "params": []
+                },
+                "srcs": {
+                    "i": src_point_id
+                },
+                "dsts": {}
+            }
+
+        # mnewnumber -> d1 -> data_dest(o1)
+        #               d2 -> data_dest(o2)
+        flow_json = {
+            "label": "issue33",
+            "nodes": [
+                {
+                    "id": "c1",
+                    "label": "連番データの新規生成",
+                    "type": "command",
+                    "commandId": "mnewnumber",
+                    "args": {
+                        "I": "1",
+                        "S": "1",
+                        "a": "num",
+                        "l": "5"
+                    },
+                    "srcs": {},
+                    "dsts": {
+                        "o": "d1"
+                    }
+                },
+                {
+                    "id": "d1",
+                    "label": "d1",
+                    "type": "frame",
+                    "dataSource": "csv"
+                },
+                make_data_dest_node("o1", "d1"),
+                {
+                    "id": "d2",
+                    "label": "d2",
+                    "type": "frame",
+                    "dataSource": "csv"
+                },
+                make_data_dest_node("o2", "d2")
+            ],
+            "ports": [
+                [],
+                [
+                    {
+                        "type": "frame",
+                        "label": "d1",
+                        "nodeId": "d1"
+                    },
+                    {
+                        "type": "frame",
+                        "label": "d2",
+                        "nodeId": "d2"
+                    }
+                ]
+            ],
+            "params": []
+        }
+
+        # フローを作成する
+        flow = project.create_flow('issue33', FlowData(flow_json))
+
+        # フローを実行する
+        flow_link = FlowCommand(flow)
+        outs = await aexecute(flow_link, {}, {})
+        outs = convert_from_job(outs)
+
+        # データソースに辿れるd1の実行結果のみが出力されること
+        self.assertEqual(len(outs), 1)
+        self.assertIn('d1', outs)
+        self.assertIsNotNone(outs['d1'])
+        self.assertEqual(outs['d1'].type, 'frame')
+        self.assertGreater(outs['d1'].file_size, 0)
+
+        # プロジェクトをほかす
+        project.throw_away()
+
+        # ゴミ箱を空にする
+        trash = self.finder.data.load_trash_folder()
+        trash.trash_all()
+
     async def test_subflow_has_datedest_after_empty_point(self):
         """
         サブフローが空のPointを入力とするデータデストを持つ場合

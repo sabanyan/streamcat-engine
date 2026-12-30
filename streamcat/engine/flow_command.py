@@ -70,7 +70,7 @@ class FlowCommand(Command):
             SaverActivator(self, self._flow, self._datum_finder, self._activity).traverse()
 
             # フロー出力PointにRunsとActivityコマンドを、キャッシュ出力Pointにキャッシュデータデストを付加する
-            OutsTerminator(self, self._flow, self._datum_finder, self._lock_uuid, self._activity).terminate(vis_args, use_cache)
+            OutsTerminator(self, self._flow, self._datum_finder, self._lock_uuid, self._activity).terminate(vis_args, use_cache, inputs)
 
             # フローを縦型探索して不要な接続を刈る
             Pruner(self._flow_elements, self._is_main).traverse()
