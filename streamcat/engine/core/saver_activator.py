@@ -26,7 +26,8 @@ class SaverActivator:
                 # step.classificationの設定がないStepにも対応できるよう入出力Portの数で判定する
                 is_datadst = len(step.command.i_ports) == 1 and len(step._o_ports) == 0
                 if is_datadst:
-                    data_dst_src_point = [p for p in self._flow_cmd.points if p.dst_tubes.have_step(step)][0]
+                    src_points = [p for p in self._flow_cmd.points if p.dst_tubes.have_step(step)]
+                    data_dst_src_point = src_points[0] if len(src_points) > 0 else None
                 else:
                     data_dst_src_point = src_point
                 #
